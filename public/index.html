@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Users API — Tester</title>
+    <style>
+      :root {
+        --bg: #0f1117;
+        --panel: #171a23;
+        --border: #262b38;
+        --text: #e6e8ee;
+        --muted: #9aa3b5;
+        --accent: #5b9dff;
+        --danger: #ff6b6b;
+        --ok: #46c98b;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 2rem 1rem;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { max-width: 940px; margin: 0 auto; }
+      h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+      p.sub { color: var(--muted); margin: 0 0 1.5rem; }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1.1rem 1.25rem;
+        margin-bottom: 1.1rem;
+      }
+      h2 { font-size: .95rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 .9rem; }
+      label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: .3rem; }
+      input {
+        width: 100%;
+        padding: .55rem .7rem;
+        background: #0f131c;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        font: inherit;
+      }
+      input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; }
+      .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+      button {
+        padding: .5rem .9rem;
+        background: var(--accent);
+        border: 0;
+        border-radius: 6px;
+        color: #06101f;
+        font: 600 14px/1 inherit;
+        cursor: pointer;
+      }
+      button.secondary { background: #2a3040; color: var(--text); }
+      button:hover { filter: brightness(1.08); }
+      table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+      th, td { text-align: left; padding: .5rem .4rem; border-bottom: 1px solid var(--border); }
+      th { color: var(--muted); font-weight: 600; }
+      code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+      pre {
+        margin: 0;
+        padding: .9rem;
+        background: #0b0e15;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow-x: auto;
+        font-size: .82rem;
+        max-height: 320px;
+      }
+      .status { font-weight: 600; }
+      .status.ok { color: var(--ok); }
+      .status.err { color: var(--danger); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Users API — Tester</h1>
+      <p class="sub">
+        Exercises <code>/api/users</code> through the observability + <code>requireAPIKey</code>
+        middleware pipeline. Watch the server terminal for the timing log of each request.
+      </p>
+
+      <section>
+        <h2>Credentials</h2>
+        <label for="apiKey">x-api-key header</label>
+        <input id="apiKey" value="dev-secret-key" autocomplete="off" />
+      </section>
+
+      <section>
+        <h2>Create / Update</h2>
+        <div class="row">
+          <div>
+            <label for="name">name</label>
+            <input id="name" placeholder="Ada Lovelace" />
+          </div>
+          <div>
+            <label for="email">email</label>
+            <input id="email" placeholder="ada@example.com" />
+          </div>
+          <div>
+            <label for="userId">id (for update / delete)</label>
+            <input id="userId" placeholder="uuid" />
+          </div>
+        </div>
+        <div class="actions">
+          <button data-act="list">GET /api/users</button>
+          <button data-act="get" class="secondary">GET /:id</button>
+          <button data-act="create">POST</button>
+          <button data-act="update" class="secondary">PUT /:id</button>
+          <button data-act="delete" class="secondary">DELETE /:id</button>
+          <button data-act="health" class="secondary">GET /api/health</button>
+          <button data-act="nokey" class="secondary">Call without key (401)</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Users</h2>
+        <table>
+          <thead>
+            <tr><th>id</th><th>name</th><th>email</th><th>createdAt</th></tr>
+          </thead>
+          <tbody id="rows">
+            <tr><td colspan="4" style="color:var(--muted)">No data loaded yet.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Last response — <span id="status" class="status">idle</span></h2>
+        <pre id="output">—</pre>
+      </section>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const BASE = '/api';
+
+      function headers(withKey = true) {
+        const h = { 'Content-Type': 'application/json' };
+        if (withKey) h['x-api-key'] = $('apiKey').value;
+        return h;
+      }
+
+      function render(list) {
+        const rows = $('rows');
+        if (!Array.isArray(list) || list.length === 0) {
+          rows.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">No users.</td></tr>';
+          return;
+        }
+        rows.innerHTML = list
+          .map(
+            (u) =>
+              `<tr><td><code>${u.id}</code></td><td>${u.name}</td><td>${u.email}</td><td>${u.createdAt}</td></tr>`
+          )
+          .join('');
+      }
+
+      async function call(method, path, body, withKey = true) {
+        const started = performance.now();
+        try {
+          const res = await fetch(BASE + path, {
+            method,
+            headers: headers(withKey),
+            body: body ? JSON.stringify(body) : undefined,
+          });
+          const elapsed = (performance.now() - started).toFixed(1);
+          const text = await res.text();
+          const json = text ? JSON.parse(text) : { note: 'empty body (204 No Content)' };
+
+          $('status').textContent = `${res.status} ${res.statusText} · ${elapsed} ms`;
+          $('status').className = 'status ' + (res.ok ? 'ok' : 'err');
+          $('output').textContent = JSON.stringify(json, null, 2);
+          return json;
+        } catch (err) {
+          $('status').textContent = 'network error';
+          $('status').className = 'status err';
+          $('output').textContent = String(err);
+          return null;
+        }
+      }
+
+      async function refresh() {
+        const json = await call('GET', '/users');
+        if (json && json.success) render(json.data);
+      }
+
+      const actions = {
+        list: refresh,
+        health: () => call('GET', '/health'),
+        nokey: () => call('GET', '/users', undefined, false),
+        get: () => call('GET', `/users/${$('userId').value}`),
+        create: async () => {
+          const json = await call('POST', '/users', {
+            name: $('name').value,
+            email: $('email').value,
+          });
+          if (json && json.success) $('userId').value = json.data.id;
+          refresh();
+        },
+        update: async () => {
+          const body = {};
+          if ($('name').value) body.name = $('name').value;
+          if ($('email').value) body.email = $('email').value;
+          await call('PUT', `/users/${$('userId').value}`, body);
+          refresh();
+        },
+        delete: async () => {
+          await call('DELETE', `/users/${$('userId').value}`);
+          refresh();
+        },
+      };
+
+      document.querySelectorAll('button[data-act]').forEach((btn) => {
+        btn.addEventListener('click', () => actions[btn.dataset.act]());
+      });
+
+      refresh();
+    </script>
+  </body>
+</html>
